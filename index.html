@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BK Remote Access</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101827;color:white;
+ font-family:Arial,sans-serif
+}
+header{
+ background:#0754a5;padding:20px;
+ text-align:center;font-size:23px;font-weight:bold
+}
+main{max-width:500px;margin:25px auto;padding:15px}
+.card{
+ background:#1e293b;padding:20px;
+ border-radius:14px;margin-bottom:18px
+}
+h3{color:#60a5fa}
+input{
+ width:100%;padding:14px;margin:10px 0;
+ border:0;border-radius:8px;font-size:16px
+}
+button{
+ width:100%;padding:14px;margin:7px 0;
+ border:0;border-radius:8px;
+ background:#1677e8;color:white;
+ font-size:16px;font-weight:bold
+}
+.stop{background:#dc2626}
+video{
+ width:100%;background:#000;
+ border-radius:10px;margin-top:10px
+}
+#status{color:#facc15;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+
+<header>BK REMOTE ACCESS</header>
+
+<main>
+<div class="card">
+<h3>Admin - आपका फोन</h3>
+<button onclick="createRoom()">नया कनेक्शन बनाएँ</button>
+<p>आपका कनेक्शन कोड:</p>
+<h2 id="myCode">------</h2>
+</div>
+
+<div class="card">
+<h3>Client - दूसरा फोन</h3>
+<input id="roomCode" placeholder="Admin का कोड डालें">
+<button onclick="shareScreen()">अनुमति देकर स्क्रीन शेयर करें</button>
+</div>
+
+<div class="card">
+<h3>Live Screen</h3>
+<video id="remoteVideo" autoplay playsinline></video>
+<video id="localVideo" autoplay muted playsinline></video>
+<button class="stop" onclick="disconnect()">कनेक्शन बंद करें</button>
+<p id="status">कनेक्शन शुरू नहीं हुआ।</p>
+</div>
+</main>
+
+<script>
+let peer;
+let currentCall;
+let localStream;
+
+function status(msg){
+ document.getElementById("status").innerText=msg;
+}
+
+function createRoom(){
+ if(peer) peer.destroy();
+
+ peer=new Peer();
+
+ peer.on("open",id=>{
+   document.getElementById("myCode").innerText=id;
+   status("आपका ID तैयार है। इसे दूसरे व्यक्ति को दें।");
+ });
+
+ peer.on("call",call=>{
+   status("दूसरे फोन से अनुरोध आया है।");
+   currentCall=call;
+   call.answer();
+
+   call.on("stream",stream=>{
+     document.getElementById("remoteVideo").srcObject=stream;
+     status("लाइव स्क्रीन प्राप्त हो रही है।");
+   });
+
+   call.on("close",()=>status("दूसरा फोन डिस्कनेक्ट हो गया।"));
+ });
+
+ peer.on("error",e=>status("कनेक्शन त्रुटि: "+e.type));
+}
+
+async function shareScreen(){
+ const id=document.getElementById("roomCode").value.trim();
+
+ if(!id){
+  alert("Admin का ID डालें");
+  return;
+ }
+
+ try{
+  if(!navigator.mediaDevices?.getDisplayMedia){
+   throw new Error("इस ब्राउज़र में स्क्रीन शेयरिंग उपलब्ध नहीं है।");
+  }
+
+  localStream=await navigator.mediaDevices.getDisplayMedia({
+   video:true,audio:false
+  });
+
+  document.getElementById("localVideo").srcObject=localStream;
+
+  if(!peer) peer=new Peer();
+
+  peer.on("open",()=>{
+    currentCall=peer.call(id,localStream);
+
+    currentCall.on("stream",stream=>{
+      document.getElementById("remoteVideo").srcObject=stream;
+      status("स्क्रीन शेयरिंग कनेक्ट हो गई।");
+    });
+
+    currentCall.on("error",e=>status("कॉल त्रुटि: "+e));
+  });
+
+  localStream.getVideoTracks()[0].onended=disconnect;
+  status("स्क्रीन शेयरिंग अनुरोध भेजा जा रहा है।");
+
+ }catch(e){
+  status("शेयरिंग शुरू नहीं हुई: "+e.message);
+ }
+}
+
+function disconnect(){
+ if(currentCall){
+  currentCall.close();
+  currentCall=null;
+ }
+ if(localStream){
+  localStream.getTracks().forEach(t=>t.stop());
+  localStream=null;
+ }
+ document.getElementById("localVideo").srcObject=null;
+ document.getElementById("remoteVideo").srcObject=null;
+ status("कनेक्शन बंद हो गया।");
+}
+</script>
+</body>
+</html>
